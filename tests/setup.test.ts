@@ -4,12 +4,26 @@ import { createDatabase, createMemoryDriver, shapeToColumnStorage } from '@orkes
 import { createRecorder } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
 import {
+	EntityRow,
 	FaultDriver,
 	INTEGRATION_RELATIONS,
 	INTEGRATION_TABLES,
 	RecordingStorage,
+	RecordingTable,
+	buildFixtureSchema,
+	buildJunctionMatrixCases,
+	buildLifecycleMatrixCases,
+	buildLifecycleMatrixScenarios,
+	buildResolutionMatrixCases,
+	createLifecycleContext,
 	createLoadFixture,
+	createManagerFixture,
+	createStorageFixture,
+	one,
 	openFixtureDriver,
+	rows,
+	setup,
+	throwLoadObserver,
 } from './setup.js'
 
 // The base test setup module's proof (`tests/setup.ts`). Its subject is the exported test
@@ -58,15 +72,10 @@ describe('INTEGRATION_RELATIONS', () => {
 
 	it('keys that relation on a posts column matching the users primary key', () => {
 		const relation = INTEGRATION_RELATIONS.users?.posts
-		if (relation === undefined || typeof relation !== 'object' || !('key' in relation)) {
-			throw new Error('the users to posts relation must be a keyed descriptor')
-		}
-		// The target table defaults to the relation name, so `posts` carries the foreign key.
-		expect(relation.table).toBeUndefined()
-		const column = Object.entries(INTEGRATION_TABLES.posts).find(([name]) => name === relation.key)
-		if (column === undefined) throw new Error(`posts declares no ${String(relation.key)} column`)
-		const [, shape] = column
-		expect(shapeToColumnStorage(shape)).toBe(shapeToColumnStorage(INTEGRATION_TABLES.users.id))
+		expect(relation).toEqual({ relationship: 'many', key: 'author' })
+		expect(shapeToColumnStorage(INTEGRATION_TABLES.posts.author)).toBe(
+			shapeToColumnStorage(INTEGRATION_TABLES.users.id),
+		)
 	})
 })
 
@@ -164,5 +173,85 @@ describe('createLoadFixture', () => {
 			repId: 'rep3',
 		})
 		expect(calls.count).toBe(0)
+	})
+})
+
+describe('remaining relation setup helpers', () => {
+	it('throws a load observer error when invoked', () => {
+		expect(() => throwLoadObserver()).toThrow('load observer blew up')
+	})
+
+	it('narrows loaded relation arrays and single records via rows and one', () => {
+		expect(rows([{ id: 'r1' }, 'ignored', { id: 'r2' }])).toEqual([{ id: 'r1' }, { id: 'r2' }])
+		expect(rows('not-an-array')).toEqual([])
+		expect(one({ id: 'p1', bio: 'hi' })).toEqual({ id: 'p1', bio: 'hi' })
+		expect(one(undefined)).toEqual({})
+	})
+
+	it('opens the seeded repository fixture via setup', async () => {
+		const fixture = await setup()
+		expect(await fixture.db.table('accounts').count()).toBe(2)
+		expect(await fixture.accounts.links('acc1', 'reps')).toEqual(['rep1', 'rep2'])
+	})
+
+	it('builds the fixture schema with primary keys and column definitions', () => {
+		const schema = buildFixtureSchema()
+		expect(schema.map((table) => table.name)).toEqual(['users', 'posts'])
+		expect(schema[0]?.primary).toBe('id')
+		expect(schema[0]?.columns.map((column) => column.name)).toEqual(['id', 'name', 'age'])
+	})
+
+	it('creates a manager fixture with pre-seeded accounts and contacts', async () => {
+		const { db, manager } = await createManagerFixture()
+		expect(await db.table('accounts').count()).toBe(2)
+		expect(await db.table('contacts').count()).toBe(1)
+		expect(manager.names()).toContain('accounts')
+	})
+
+	it('creates a custom-primary storage fixture with derived junction keys', async () => {
+		const db = await createStorageFixture()
+		expect(await db.table('reps').count()).toBe(2)
+		expect(await db.table('junction').count()).toBe(2)
+	})
+
+	it('constructs EntityRow class instances copying plain row fields', () => {
+		const entity = new EntityRow({ id: 'e1', label: 'Acme' })
+		expect(entity).toBeInstanceOf(EntityRow)
+		expect(entity.id).toBe('e1')
+		expect(entity.label).toBe('Acme')
+	})
+
+	it('wraps individual tables via RecordingTable and applies row projectors', async () => {
+		const calls = createRecorder<[table: string, method: string]>()
+		const inner = createDatabase({ driver: createMemoryDriver(), tables: INTEGRATION_TABLES })
+		await inner.table('users').set({ id: 'u1', name: 'Ada', age: 36 })
+		const table = new RecordingTable(inner.table('users'), calls.handler, (_name, row) => ({
+			...row,
+			projected: true,
+		}))
+		expect(table.name).toBe('users')
+		expect(table.primary).toBe('id')
+		expect(await table.get('u1')).toEqual({ id: 'u1', name: 'Ada', age: 36, projected: true })
+		expect(await table.has('u1')).toBe(true)
+		expect(await table.count()).toBe(1)
+		expect(calls.calls).toEqual([
+			['users', 'get'],
+			['users', 'has'],
+			['users', 'count'],
+		])
+	})
+
+	it('builds resolution, junction, and lifecycle matrix cases and scenarios', async () => {
+		const resolutionCases = buildResolutionMatrixCases()
+		const junctionCases = await buildJunctionMatrixCases()
+		const lifecycleCases = await buildLifecycleMatrixCases()
+		const scenarios = buildLifecycleMatrixScenarios()
+		const context = await createLifecycleContext()
+
+		expect(resolutionCases).toHaveLength(18)
+		expect(junctionCases).toHaveLength(36)
+		expect(lifecycleCases).toHaveLength(4)
+		expect(scenarios).toHaveLength(4)
+		expect(await context.accounts.links('acc1', 'reps')).toEqual([])
 	})
 })

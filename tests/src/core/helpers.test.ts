@@ -73,7 +73,7 @@ describe('resolveRelation — shorthand', () => {
 })
 
 describe('resolveRelation — builders', () => {
-	it('belongsTo / hasMany / hasOne carry an explicit relationship', () => {
+	it('sets an explicit relationship on belongsTo, hasMany, and hasOne', () => {
 		expect(
 			resolveRelation('classification', belongsTo('classificationId', 'classifications')),
 		).toEqual({
@@ -92,7 +92,7 @@ describe('resolveRelation — builders', () => {
 		})
 	})
 
-	it('hasThrough / hasMorph carry their fields', () => {
+	it('sets relationship and link fields on hasThrough and hasMorph', () => {
 		expect(
 			resolveRelation('reps', hasThrough('accountReps', 'accountId', 'repId', 'reps')),
 		).toEqual({

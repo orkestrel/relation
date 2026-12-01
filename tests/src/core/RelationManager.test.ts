@@ -26,7 +26,8 @@ describe('RelationManager — registry', () => {
 		expect(manager.count).toBe(0)
 		expect(manager.names()).toEqual([])
 	})
-	it('T1 retains precise root and scoped tables and accepts broad root storage', async () => {
+	// T1
+	it('retains precise root and scoped tables and accepts broad root storage', async () => {
 		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
 		const root = createRelationManager<typeof MANAGER_TABLES>({
 			storage: db,
@@ -93,7 +94,8 @@ describe('RelationManager — validation', () => {
 		)
 	})
 
-	it('T6 validates targets and junctions inside transaction storage', async () => {
+	// T6
+	it('validates targets and junctions inside transaction storage', async () => {
 		const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
 		await db.transaction(async (storage) => {
 			expect(() =>
@@ -124,7 +126,8 @@ describe('RelationManager — validation', () => {
 			)
 		})
 	})
-	it('T7 propagates CONFLICT from settled storage and retained repository reads', async () => {
+	// T7
+	it('propagates CONFLICT from settled storage and retained repository reads', async () => {
 		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
 		const retained = await db.transaction(async (storage) => ({
 			storage,

@@ -37,7 +37,8 @@ import {
 } from '../../setup.js'
 
 describe('Repository — transaction storage', () => {
-	it('T2 commits nested reads, custom-primary targets, a link, and an unlink', async () => {
+	// T2
+	it('commits nested reads, custom-primary targets, a link, and an unlink', async () => {
 		const db = await createStorageFixture()
 		const events = createRecorder<[key: string | number, relation: string]>()
 		await db.transaction(async (storage) => {
@@ -66,7 +67,8 @@ describe('Repository — transaction storage', () => {
 		])
 	})
 
-	it('T3 emits in scope before a later failure restores all tables', async () => {
+	// T3
+	it('emits in scope before a later failure restores all tables', async () => {
 		const db = await createStorageFixture()
 		const original = await db.table('junction').records()
 		const fault = new Error('outer failure')
@@ -160,7 +162,8 @@ describe('Repository — load (relationships)', () => {
 })
 
 describe('Repository — nested includes', () => {
-	it('T8 many groups by the raw foreign key when a nested relation shadows it', async () => {
+	// T8
+	it('groups many by the raw foreign key when a nested relation shadows it', async () => {
 		const { db } = await setup()
 		const manager = createRelationManager<typeof REPOSITORY_TABLES>({
 			storage: db,
@@ -176,7 +179,8 @@ describe('Repository — nested includes', () => {
 		expect(rows(account?.contacts).map((row) => one(row.accountId).name)).toEqual(['Acme', 'Acme'])
 		expect((await db.table('contacts').get('con1'))?.accountId).toBe('acc1')
 	})
-	it('T8 belongs indexes by the raw primary when a nested relation shadows it', async () => {
+	// T8
+	it('indexes belongs by the raw primary when a nested relation shadows it', async () => {
 		const { db } = await setup()
 		const manager = createRelationManager<typeof REPOSITORY_TABLES>({
 			storage: db,
@@ -191,7 +195,8 @@ describe('Repository — nested includes', () => {
 		expect(one(account?.classification).label).toBe('Commercial')
 		expect(rows(one(account?.classification).id).map((row) => row.name)).toEqual(['Acme', 'Beta'])
 	})
-	it('T8 through indexes by the raw target primary when a nested relation shadows it', async () => {
+	// T8
+	it('indexes through by the raw target primary when a nested relation shadows it', async () => {
 		const { db } = await setup()
 		const manager = createRelationManager<typeof REPOSITORY_TABLES>({
 			storage: db,
@@ -207,7 +212,8 @@ describe('Repository — nested includes', () => {
 			[computeLinkKey('acc1', 'rep2')],
 		])
 	})
-	it('T8 morph groups by the raw foreign key when a nested relation shadows it', async () => {
+	// T8
+	it('groups morph by the raw foreign key when a nested relation shadows it', async () => {
 		const { db } = await setup()
 		const manager = createRelationManager<typeof REPOSITORY_TABLES>({
 			storage: db,
@@ -282,7 +288,7 @@ describe('Repository — through management', () => {
 		})
 	})
 
-	it('does not duplicate or re-emit an existing link', async () => {
+	it('avoids duplicating or re-emitting an existing link', async () => {
 		const { db, accounts } = await setup()
 		const events = createRecorders<RepositoryEventMap, 'link'>(accounts.emitter, ['link'])
 		await accounts.link('acc1', 'reps', 'rep3')
@@ -291,7 +297,8 @@ describe('Repository — through management', () => {
 		expect(events.link.calls).toEqual([['acc1', 'reps']])
 	})
 
-	it('T4 propagates a failed remove unchanged outside a transaction and emits nothing', async () => {
+	// T4
+	it('propagates a failed remove unchanged outside a transaction and emits nothing', async () => {
 		const fault = new Error('delete boundary fault')
 		const { db, accounts } = await setup(new FaultDriver(createMemoryDriver(), 1, fault))
 		const events = createRecorders<RepositoryEventMap, 'unlink'>(accounts.emitter, ['unlink'])
@@ -300,7 +307,8 @@ describe('Repository — through management', () => {
 		expect(events.unlink.count).toBe(0)
 	})
 
-	it('T5 keeps the pair inside a transaction when its remove fails', async () => {
+	// T5
+	it('keeps the pair inside a transaction when its remove fails', async () => {
 		const fault = new Error('delete boundary fault')
 		const { db, accounts } = await setup(new FaultDriver(createMemoryDriver(), 1, fault))
 		const events = createRecorder<[key: string | number, relation: string]>()
@@ -680,7 +688,7 @@ describe('Repository — emitter (push observation surface)', () => {
 		expect(events.load.calls).toEqual([['contacts', 2]])
 	})
 
-	it('a nested include fires load for the nested relation too', async () => {
+	it('fires load for a nested include relation as well', async () => {
 		const { accounts } = await setup()
 		const events = createRecorders<RepositoryEventMap, RepositoryEvent>(
 			accounts.emitter,
@@ -741,7 +749,7 @@ describe('Repository — emitter (push observation surface)', () => {
 		).toEqual(['load observer blew up'])
 	})
 
-	it('EMIT SAFETY: a throwing load listener cannot corrupt the loaded result (the emitter isolates it)', async () => {
+	it('isolates a throwing load listener so the loaded result is preserved', async () => {
 		const { accounts } = await setup()
 		accounts.emitter.on('load', () => {
 			throw new Error('load observer blew up')
@@ -754,7 +762,7 @@ describe('Repository — emitter (push observation surface)', () => {
 		expect(contacts.map((c) => c.id).sort()).toEqual(['con1', 'con2'])
 	})
 
-	it('EMIT SAFETY: a throwing link listener cannot corrupt the junction write', async () => {
+	it('isolates a throwing link listener so the junction write succeeds', async () => {
 		const { accounts } = await setup()
 		accounts.emitter.on('link', () => {
 			throw new Error('link observer blew up')
@@ -764,7 +772,7 @@ describe('Repository — emitter (push observation surface)', () => {
 		expect([...(await accounts.links('acc1', 'reps'))].sort()).toEqual(['rep1', 'rep2', 'rep3'])
 	})
 
-	it('EMIT SAFETY: a throwing load listener still resolves the load (isolation)', async () => {
+	it('resolves the load when a load listener throws', async () => {
 		const { accounts } = await setup()
 		accounts.emitter.on('load', () => {
 			throw new Error('load listener blew up')

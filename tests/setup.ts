@@ -18,7 +18,13 @@ import type {
 	TableSchema,
 } from '@orkestrel/database'
 import type { EmitterInterface } from '@orkestrel/emitter'
-import type { RelationManagerOptions, RelationSchema } from '@src/core'
+import type { MatrixCase, StateScenario } from '@orkestrel/test'
+import type {
+	Relation,
+	RelationManagerOptions,
+	RelationSchema,
+	RepositoryInterface,
+} from '@src/core'
 import { integerShape, isArray, isRecord, stringShape } from '@orkestrel/contract'
 import {
 	belongsTo,
@@ -28,8 +34,16 @@ import {
 	hasMorph,
 	hasOne,
 	hasThrough,
+	isRelationError,
+	resolveRelation,
 } from '@src/core'
-import { createDatabase, createMemoryDriver, shapeToColumnStorage } from '@orkestrel/database'
+import {
+	DatabaseError,
+	createDatabase,
+	createMemoryDriver,
+	isDatabaseError,
+	shapeToColumnStorage,
+} from '@orkestrel/database'
 
 // ── Relation test fixtures ────────────────────────────────────────────────────
 // Shared, environment-agnostic scenario builders for the `relation` module's tests —
@@ -574,4 +588,449 @@ export async function createLoadFixture(
 		relations: LOAD_RELATIONS,
 	})
 	return { db, keys: accounts, accounts: manager.repository('accounts') }
+}
+
+// ── Decision and transition matrix fixtures ──────────────────────────────────
+
+/** Lists the raw input forms accepted by `resolveRelation`. */
+export const RESOLUTION_INPUTS = ['string', 'array', 'descriptor'] as const
+
+/** Lists the explicit relationship axis values evaluated in `resolution.md`. */
+export const RESOLUTION_EXPLICITS = [
+	'absent',
+	'belongs',
+	'many',
+	'one',
+	'through',
+	'morph',
+] as const
+
+/** Lists the descriptor/shorthand completeness shapes evaluated in `resolution.md`. */
+export const RESOLUTION_DETAILS = [
+	'complete',
+	'incomplete',
+	'empty',
+	'throughAndBelongs',
+	'morphAndBelongs',
+	'belongsAndOne',
+] as const
+
+/** Lists the junction operations evaluated in `junction.md`. */
+export const JUNCTION_OPS = ['link', 'unlink', 'links'] as const
+
+/** Lists the target relation categories evaluated in `junction.md`. */
+export const JUNCTION_RELATIONS = ['through', 'direct', 'unknown'] as const
+
+/** Lists the junction pair states evaluated in `junction.md`. */
+export const JUNCTION_PAIRS = ['absent', 'present'] as const
+
+/** Lists the storage health modes evaluated in `junction.md`. */
+export const JUNCTION_STORAGES = ['clean', 'fault'] as const
+
+/** Defines the junction pair states in `lifecycle.md`. */
+export type JunctionLifecycleState = 'unlinked' | 'linked'
+
+/** Defines the junction pair events in `lifecycle.md`. */
+export type JunctionLifecycleEvent = 'link' | 'unlink'
+
+/** Lists every junction pair state modeled in `lifecycle.md`. */
+export const JUNCTION_LIFECYCLE_STATES: readonly JunctionLifecycleState[] = ['unlinked', 'linked']
+
+/** Lists every junction pair event modeled in `lifecycle.md`. */
+export const JUNCTION_LIFECYCLE_EVENTS: readonly JunctionLifecycleEvent[] = ['link', 'unlink']
+
+/** Holds one isolated live `Repository` context for driving junction lifecycle scenarios. */
+export interface JunctionLifecycleContext {
+	readonly db: ReturnType<typeof createDatabase<typeof REPOSITORY_TABLES>>
+	readonly accounts: RepositoryInterface<{
+		readonly id: string
+		readonly name: string
+		readonly classificationId: string
+	}>
+	readonly events: string[]
+	readonly outcomes: string[]
+}
+
+function observeResolutionInput(
+	value: Relation,
+): Readonly<{ outcome: string; relationship: string }> {
+	try {
+		const resolved = resolveRelation('target', value)
+		return { outcome: 'resolved', relationship: resolved.relationship }
+	} catch (thrown) {
+		if (isRelationError(thrown) && thrown.code === 'INVALID') {
+			return { outcome: 'refused', relationship: 'absent' }
+		}
+		throw thrown
+	}
+}
+
+/** Drives every `resolveRelation` matrix case through the real resolver. */
+export function buildResolutionMatrixCases(): readonly MatrixCase[] {
+	const emptyArray: readonly string[] = []
+	const inputs: ReadonlyArray<{
+		readonly label: string
+		readonly subject: { readonly input: string; readonly explicit: string; readonly detail: string }
+		readonly value: Relation
+	}> = [
+		{
+			label: 'string shorthand',
+			subject: { input: 'string', explicit: 'absent', detail: 'complete' },
+			value: 'classificationId',
+		},
+		{
+			label: 'non-empty array shorthand',
+			subject: { input: 'array', explicit: 'absent', detail: 'complete' },
+			value: ['accountId'],
+		},
+		{
+			label: 'empty array shorthand',
+			subject: { input: 'array', explicit: 'absent', detail: 'incomplete' },
+			value: emptyArray,
+		},
+		{
+			label: 'empty descriptor',
+			subject: { input: 'descriptor', explicit: 'absent', detail: 'empty' },
+			value: {},
+		},
+		{
+			label: 'explicit belongs complete',
+			subject: { input: 'descriptor', explicit: 'belongs', detail: 'complete' },
+			value: belongsTo('classificationId', 'classifications'),
+		},
+		{
+			label: 'explicit belongs missing column',
+			subject: { input: 'descriptor', explicit: 'belongs', detail: 'incomplete' },
+			value: { relationship: 'belongs' },
+		},
+		{
+			label: 'explicit many complete',
+			subject: { input: 'descriptor', explicit: 'many', detail: 'complete' },
+			value: hasMany('accountId'),
+		},
+		{
+			label: 'explicit many missing key',
+			subject: { input: 'descriptor', explicit: 'many', detail: 'incomplete' },
+			value: { relationship: 'many' },
+		},
+		{
+			label: 'explicit one complete',
+			subject: { input: 'descriptor', explicit: 'one', detail: 'complete' },
+			value: hasOne('accountId'),
+		},
+		{
+			label: 'explicit one missing key',
+			subject: { input: 'descriptor', explicit: 'one', detail: 'incomplete' },
+			value: { relationship: 'one' },
+		},
+		{
+			label: 'explicit through complete',
+			subject: { input: 'descriptor', explicit: 'through', detail: 'complete' },
+			value: hasThrough('accountReps', 'accountId', 'repId', 'reps'),
+		},
+		{
+			label: 'explicit through missing source/target',
+			subject: { input: 'descriptor', explicit: 'through', detail: 'incomplete' },
+			value: { relationship: 'through', through: 'accountReps' },
+		},
+		{
+			label: 'explicit morph complete',
+			subject: { input: 'descriptor', explicit: 'morph', detail: 'complete' },
+			value: hasMorph('entityId', 'entityType', 'account', 'notes'),
+		},
+		{
+			label: 'explicit morph missing tag/label',
+			subject: { input: 'descriptor', explicit: 'morph', detail: 'incomplete' },
+			value: { relationship: 'morph', key: 'entityId' },
+		},
+		{
+			label: 'inferred through beats belongs',
+			subject: { input: 'descriptor', explicit: 'absent', detail: 'throughAndBelongs' },
+			value: { through: 'accountReps', source: 'accountId', target: 'repId', column: 'x' },
+		},
+		{
+			label: 'inferred morph beats belongs',
+			subject: { input: 'descriptor', explicit: 'absent', detail: 'morphAndBelongs' },
+			value: { tag: 'entityType', label: 'account', key: 'entityId', column: 'x' },
+		},
+		{
+			label: 'inferred belongs beats one',
+			subject: { input: 'descriptor', explicit: 'absent', detail: 'belongsAndOne' },
+			value: { column: 'classificationId', key: 'accountId' },
+		},
+		{
+			label: 'inferred one fallback',
+			subject: { input: 'descriptor', explicit: 'absent', detail: 'complete' },
+			value: { key: 'accountId' },
+		},
+	]
+	return inputs.map((entry) => ({
+		label: entry.label,
+		subject: entry.subject,
+		observed: observeResolutionInput(entry.value),
+	}))
+}
+
+function throwOnJunctionOp(table: string, method: string): void {
+	if (
+		table === 'accountReps' &&
+		(method === 'add' || method === 'remove' || method === 'records')
+	) {
+		throw new DatabaseError('DRIVER', `Injected fault on ${table}.${method}`)
+	}
+}
+
+async function observeJunctionCase(
+	op: (typeof JUNCTION_OPS)[number],
+	relation: (typeof JUNCTION_RELATIONS)[number],
+	pair: (typeof JUNCTION_PAIRS)[number],
+	storageMode: (typeof JUNCTION_STORAGES)[number],
+): Promise<Readonly<{ outcome: string; code: string; emitted: string }>> {
+	const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
+	await db.table('classifications').set({ id: 'cls1', label: 'Commercial' })
+	await db.table('accounts').set({ id: 'acc1', name: 'Acme', classificationId: 'cls1' })
+	await db.table('reps').set({ id: 'rep1', name: 'Rae' })
+	if (pair === 'present') {
+		await db
+			.table('accountReps')
+			.set({ id: computeLinkKey('acc1', 'rep1'), accountId: 'acc1', repId: 'rep1' })
+	}
+	const storage: DatabaseStorageInterface =
+		storageMode === 'fault' ? new RecordingStorage(db, throwOnJunctionOp) : db
+	const emitted: string[] = []
+	const manager = createRelationManager<TableMap>({
+		storage,
+		relations: {
+			accounts: {
+				classification: belongsTo('classificationId', 'classifications'),
+				reps: hasThrough('accountReps', 'accountId', 'repId', 'reps'),
+			},
+		},
+		repository: {
+			on: {
+				link: () => {
+					emitted.push('link')
+				},
+				unlink: () => {
+					emitted.push('unlink')
+				},
+			},
+		},
+	})
+	const accounts = manager.repository('accounts')
+	const relationName =
+		relation === 'through' ? 'reps' : relation === 'direct' ? 'classification' : 'missing'
+	try {
+		if (op === 'link') {
+			await accounts.link('acc1', relationName, 'rep1')
+			return {
+				outcome: emitted.length > 0 ? 'mutated' : 'noop',
+				code: 'absent',
+				emitted: emitted.length > 0 ? 'yes' : 'no',
+			}
+		}
+		if (op === 'unlink') {
+			await accounts.unlink('acc1', relationName, 'rep1')
+			return {
+				outcome: emitted.length > 0 ? 'mutated' : 'noop',
+				code: 'absent',
+				emitted: emitted.length > 0 ? 'yes' : 'no',
+			}
+		}
+		await accounts.links('acc1', relationName)
+		return { outcome: 'listed', code: 'absent', emitted: 'no' }
+	} catch (thrown) {
+		if (isRelationError(thrown) || isDatabaseError(thrown)) {
+			return { outcome: 'refused', code: thrown.code, emitted: emitted.length > 0 ? 'yes' : 'no' }
+		}
+		throw thrown
+	}
+}
+
+/** Drives every `(op, relation, pair, storage)` cell through a live `Repository`. */
+export async function buildJunctionMatrixCases(): Promise<readonly MatrixCase[]> {
+	const cases: MatrixCase[] = []
+	for (const op of JUNCTION_OPS) {
+		for (const relation of JUNCTION_RELATIONS) {
+			for (const pair of JUNCTION_PAIRS) {
+				for (const storage of JUNCTION_STORAGES) {
+					cases.push({
+						label: `${op} ${relation} ${pair} ${storage}`,
+						subject: { op, relation, pair, storage },
+						observed: await observeJunctionCase(op, relation, pair, storage),
+					})
+				}
+			}
+		}
+	}
+	return cases
+}
+
+/** Creates an isolated live `Repository` context seeded with one account and one rep. */
+export async function createLifecycleContext(): Promise<JunctionLifecycleContext> {
+	const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
+	await db.table('classifications').set({ id: 'cls1', label: 'Commercial' })
+	await db.table('accounts').set({ id: 'acc1', name: 'Acme', classificationId: 'cls1' })
+	await db.table('reps').set({ id: 'rep1', name: 'Rae' })
+	const events: string[] = []
+	const manager = createRelationManager<typeof REPOSITORY_TABLES>({
+		storage: db,
+		relations: {
+			accounts: {
+				classification: belongsTo('classificationId', 'classifications'),
+				reps: hasThrough('accountReps', 'accountId', 'repId', 'reps'),
+			},
+		},
+		repository: {
+			on: {
+				link: () => {
+					events.push('link')
+				},
+				unlink: () => {
+					events.push('unlink')
+				},
+			},
+		},
+	})
+	return {
+		db,
+		accounts: manager.repository('accounts'),
+		events,
+		outcomes: [],
+	}
+}
+
+async function driveLifecycleEvent(
+	context: JunctionLifecycleContext,
+	event: JunctionLifecycleEvent,
+): Promise<string> {
+	const before = context.events.length
+	if (event === 'link') {
+		await context.accounts.link('acc1', 'reps', 'rep1')
+	} else {
+		await context.accounts.unlink('acc1', 'reps', 'rep1')
+	}
+	return context.events.length > before ? 'mutated' : 'noop'
+}
+
+async function observeLifecycleTransition(
+	from: JunctionLifecycleState,
+	event: JunctionLifecycleEvent,
+): Promise<Readonly<{ to: JunctionLifecycleState; outcome: string; emitted: string }>> {
+	const context = await createLifecycleContext()
+	if (from === 'linked') await context.accounts.link('acc1', 'reps', 'rep1')
+	context.events.length = 0
+	const outcome = await driveLifecycleEvent(context, event)
+	const linked = await context.accounts.links('acc1', 'reps')
+	const emitted = context.events.at(-1) ?? 'absent'
+	return {
+		to: linked.includes('rep1') ? 'linked' : 'unlinked',
+		outcome,
+		emitted,
+	}
+}
+
+/** Drives every `(from, event)` lifecycle pair through real `Repository` calls. */
+export async function buildLifecycleMatrixCases(): Promise<readonly MatrixCase[]> {
+	const cases: MatrixCase[] = []
+	for (const from of JUNCTION_LIFECYCLE_STATES) {
+		for (const event of JUNCTION_LIFECYCLE_EVENTS) {
+			cases.push({
+				label: `${from} -> ${event}`,
+				subject: { from, event },
+				observed: await observeLifecycleTransition(from, event),
+			})
+		}
+	}
+	return cases
+}
+
+/** Builds sequential `StateScenario` transitions proving the junction pair statechart. */
+export function buildLifecycleMatrixScenarios(): ReadonlyArray<
+	StateScenario<JunctionLifecycleState, JunctionLifecycleEvent, JunctionLifecycleContext>
+> {
+	return [
+		{
+			transition: {
+				name: 'unlinked link enters linked',
+				from: 'unlinked',
+				event: 'link',
+				to: 'linked',
+			},
+			arrange: () => {},
+			act: async (context) => {
+				context.outcomes.push(await driveLifecycleEvent(context, 'link'))
+			},
+			assert: async (context) => {
+				const last = context.outcomes.at(-1)
+				if (last !== 'mutated') throw new Error(`Expected mutated, got ${String(last)}`)
+				if (context.events.at(-1) !== 'link') throw new Error('Expected link emission')
+				const ids = await context.accounts.links('acc1', 'reps')
+				if (!ids.includes('rep1')) throw new Error('Expected rep1 linked')
+			},
+		},
+		{
+			transition: {
+				name: 'linked link stays linked idempotently',
+				from: 'linked',
+				event: 'link',
+				to: 'linked',
+			},
+			arrange: async (context) => {
+				await context.accounts.link('acc1', 'reps', 'rep1')
+				context.events.length = 0
+			},
+			act: async (context) => {
+				context.outcomes.push(await driveLifecycleEvent(context, 'link'))
+			},
+			assert: async (context) => {
+				const last = context.outcomes.at(-1)
+				if (last !== 'noop') throw new Error(`Expected noop, got ${String(last)}`)
+				if (context.events.length !== 0) throw new Error('Expected no link emission on repeat')
+				const ids = await context.accounts.links('acc1', 'reps')
+				if (!ids.includes('rep1')) throw new Error('Expected rep1 linked')
+			},
+		},
+		{
+			transition: {
+				name: 'linked unlink enters unlinked',
+				from: 'linked',
+				event: 'unlink',
+				to: 'unlinked',
+			},
+			arrange: async (context) => {
+				await context.accounts.link('acc1', 'reps', 'rep1')
+				context.events.length = 0
+			},
+			act: async (context) => {
+				context.outcomes.push(await driveLifecycleEvent(context, 'unlink'))
+			},
+			assert: async (context) => {
+				const last = context.outcomes.at(-1)
+				if (last !== 'mutated') throw new Error(`Expected mutated, got ${String(last)}`)
+				if (context.events.at(-1) !== 'unlink') throw new Error('Expected unlink emission')
+				const ids = await context.accounts.links('acc1', 'reps')
+				if (ids.includes('rep1')) throw new Error('Expected rep1 unlinked')
+			},
+		},
+		{
+			transition: {
+				name: 'unlinked unlink stays unlinked idempotently',
+				from: 'unlinked',
+				event: 'unlink',
+				to: 'unlinked',
+			},
+			arrange: () => {},
+			act: async (context) => {
+				context.outcomes.push(await driveLifecycleEvent(context, 'unlink'))
+			},
+			assert: async (context) => {
+				const last = context.outcomes.at(-1)
+				if (last !== 'noop') throw new Error(`Expected noop, got ${String(last)}`)
+				if (context.events.length !== 0) throw new Error('Expected no unlink emission when absent')
+				const ids = await context.accounts.links('acc1', 'reps')
+				if (ids.includes('rep1')) throw new Error('Expected rep1 unlinked')
+			},
+		},
+	]
 }
