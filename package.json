@@ -1,6 +1,6 @@
 {
 	"name": "@orkestrel/relation",
-	"version": "0.0.31",
+	"version": "0.0.32",
 	"description": "A typed relation manager over database tables — batched eager loading and junction management, environment-agnostic. Part of the @orkestrel line.",
 	"keywords": [
 		"database",
@@ -72,7 +72,7 @@
 	},
 	"dependencies": {
 		"@orkestrel/contract": "^0.0.29",
-		"@orkestrel/database": "^0.0.32",
+		"@orkestrel/database": "^0.0.33",
 		"@orkestrel/emitter": "^0.0.21"
 	},
 	"devDependencies": {

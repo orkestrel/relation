@@ -359,7 +359,7 @@ await pending
 Construct the manager inside the transaction callback so its tables and relation operations share that scope. Retain the manager only within the callback; repositories and tables reject work after settlement with `CONFLICT`. This example reads the contact written in its scope and asserts its count:
 
 ```ts
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import { isArray, stringShape } from '@orkestrel/contract'
 import { createRelationManager, hasMany } from '@orkestrel/relation'
 
@@ -367,7 +367,7 @@ const TABLES = {
 	accounts: { id: stringShape(), name: stringShape() },
 	contacts: { id: stringShape(), accountId: stringShape() },
 }
-const database = createDatabase({ driver: createMemoryDriver(), tables: TABLES })
+const database = createDatabase({ driver: createInMemoryDriver(), tables: TABLES })
 const count = await database.transaction(async (storage) => {
 	const manager = createRelationManager({
 		storage,
@@ -455,7 +455,7 @@ Two message texts changed with the names. An `UNKNOWN_RELATION` message opens wi
 - [`tests/src/core/helpers.test.ts`](../tests/src/core/helpers.test.ts) — `resolveRelation` (shorthands, builders, inference, errors, an undeclared descriptor member refused with its fault, a wrong-typed, padded, or present-`undefined` member refused rather than repaired, the declared members and relationship candidates named in the refusal, a bounded relation name and fault text), `resolveRelationMap`, `validateRelationJunction`, `readRow`, `computeLinkKey`, `countAttached`, `indexRows`, `groupRows`.
 - [`tests/src/core/validators.test.ts`](../tests/src/core/validators.test.ts) — `isRelationDescriptor` over the object form, the builders' output, the string / array shorthands, a member holding the wrong type, a member the descriptor does not declare, and a `relationship` outside the union.
 - [`tests/src/core/RelationManager.test.ts`](../tests/src/core/RelationManager.test.ts) — the manager-level surface: the registry (`count` / `names` / `has`), the typed `repository(name)` accessor, and construction-time `INVALID` errors for undeclared relation and junction tables, a descriptor contract repairs would admit, and a junction keyed by its `source` or `target` column.
-- [`tests/src/core/Repository.test.ts`](../tests/src/core/Repository.test.ts) — `Repository` behavior: `load` / `find` populating each relationship, nested `includes`, the loaded relation accessors, `link` as one `add` and `unlink` as one `remove` on a recording storage, two concurrent `link` calls leaving one row on MemoryDriver and on SQLite, an absent `unlink` emitting nothing, a `CONFLICT` from a busy or settled scope propagating, a numeric junction primary refused, a non-record row from a custom storage raising `INVALID` naming its table, cooperative cancellation (including an abort between a `through` junction read and its target read), `links`, and the `emitter` (`RepositoryEventMap`): `load(name, count)` fires once per relation, `link` / `unlink` carry the owning key + relation, `on?` wiring through the manager's `repository` option, and emit safety.
+- [`tests/src/core/Repository.test.ts`](../tests/src/core/Repository.test.ts) — `Repository` behavior: `load` / `find` populating each relationship, nested `includes`, the loaded relation accessors, `link` as one `add` and `unlink` as one `remove` on a recording storage, two concurrent `link` calls leaving one row on InMemoryDriver and on SQLite, an absent `unlink` emitting nothing, a `CONFLICT` from a busy or settled scope propagating, a numeric junction primary refused, a non-record row from a custom storage raising `INVALID` naming its table, cooperative cancellation (including an abort between a `through` junction read and its target read), `links`, and the `emitter` (`RepositoryEventMap`): `load(name, count)` fires once per relation, `link` / `unlink` carry the owning key + relation, `on?` wiring through the manager's `repository` option, and emit safety.
 - [`tests/src/core/factories.test.ts`](../tests/src/core/factories.test.ts) — `createRelationManager` wires up a working, typed manager end to end.
 
 ## See also

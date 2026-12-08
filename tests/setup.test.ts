@@ -1,6 +1,6 @@
 import type { Row } from '@orkestrel/database'
 import { compileGuard } from '@orkestrel/contract'
-import { createDatabase, createMemoryDriver, shapeToColumnStorage } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver, shapeToColumnStorage } from '@orkestrel/database'
 import { createRecorder } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
 import {
@@ -146,7 +146,7 @@ describe('FaultDriver', () => {
 describe('RecordingStorage', () => {
 	it('records each table call and forwards it to the real table', async () => {
 		const calls = createRecorder<[table: string, method: string]>()
-		const inner = createDatabase({ driver: createMemoryDriver(), tables: INTEGRATION_TABLES })
+		const inner = createDatabase({ driver: createInMemoryDriver(), tables: INTEGRATION_TABLES })
 		const users = new RecordingStorage(inner, calls.handler).table('users')
 		await users.add({ id: 'u1', name: 'Ada', age: 36 })
 		expect(await users.get(['u1', 'u2'])).toEqual([{ id: 'u1', name: 'Ada', age: 36 }, undefined])
@@ -223,7 +223,7 @@ describe('remaining relation setup helpers', () => {
 
 	it('wraps individual tables via RecordingTable and applies row projectors', async () => {
 		const calls = createRecorder<[table: string, method: string]>()
-		const inner = createDatabase({ driver: createMemoryDriver(), tables: INTEGRATION_TABLES })
+		const inner = createDatabase({ driver: createInMemoryDriver(), tables: INTEGRATION_TABLES })
 		await inner.table('users').set({ id: 'u1', name: 'Ada', age: 36 })
 		const table = new RecordingTable(inner.table('users'), calls.handler, (_name, row) => ({
 			...row,

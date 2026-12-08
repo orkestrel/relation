@@ -1,6 +1,6 @@
 import type { DatabaseInterface, RowOf, TableInterface } from '@orkestrel/database'
 import { belongsTo, createRelationManager, hasThrough } from '@src/core'
-import { createDatabase, createMemoryDriver, isDatabaseError } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver, isDatabaseError } from '@orkestrel/database'
 import { stringShape } from '@orkestrel/contract'
 import { captureError, invokeUnchecked, readProperty } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
@@ -21,14 +21,14 @@ describe('RelationManager — registry', () => {
 		expect(manager.has('missing')).toBe(false)
 	})
 	it('counts zero repositories when no relations are declared', () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		const manager = createRelationManager<typeof MANAGER_TABLES>({ storage: db })
 		expect(manager.count).toBe(0)
 		expect(manager.names()).toEqual([])
 	})
 	// T1
 	it('retains precise root and scoped tables and accepts broad root storage', async () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		const root = createRelationManager<typeof MANAGER_TABLES>({
 			storage: db,
 			relations: MANAGER_RELATIONS,
@@ -57,7 +57,7 @@ describe('RelationManager — validation', () => {
 		[{ relationship: ' belongs ', column: 'accountId' }],
 		[{ key: 'accountId', column: undefined }],
 	])('refuses the relation %o at construction rather than repairing it', (descriptor) => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		const error = captureError(() =>
 			invokeUnchecked(undefined, createRelationManager, [
 				{ storage: db, relations: { accounts: { contacts: descriptor } } },
@@ -72,7 +72,7 @@ describe('RelationManager — validation', () => {
 		['target', 'repId'],
 	])('refuses a junction keyed by its own %s column at construction', (role, column) => {
 		const db = createDatabase({
-			driver: createMemoryDriver(),
+			driver: createInMemoryDriver(),
 			tables: {
 				accounts: { id: stringShape() },
 				reps: { id: stringShape() },
@@ -96,7 +96,7 @@ describe('RelationManager — validation', () => {
 
 	// T6
 	it('validates targets and junctions inside transaction storage', async () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: REPOSITORY_TABLES })
 		await db.transaction(async (storage) => {
 			expect(() =>
 				createRelationManager({
@@ -128,7 +128,7 @@ describe('RelationManager — validation', () => {
 	})
 	// T7
 	it('propagates CONFLICT from settled storage and retained repository reads', async () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		const retained = await db.transaction(async (storage) => ({
 			storage,
 			repository: createRelationManager({ storage, relations: MANAGER_RELATIONS }).repository(
@@ -143,14 +143,14 @@ describe('RelationManager — validation', () => {
 		)
 	})
 	it('propagates CLOSED from construction over a closed root', async () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		await db.close()
 		expect(() =>
 			createRelationManager<typeof MANAGER_TABLES>({ storage: db, relations: MANAGER_RELATIONS }),
 		).toThrow(expect.objectContaining({ code: 'CLOSED' }))
 	})
 	it('rejects an undeclared relation target at construction', () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		expect(() =>
 			createRelationManager<typeof MANAGER_TABLES>({
 				storage: db,
@@ -166,7 +166,7 @@ describe('RelationManager — validation', () => {
 		)
 	})
 	it('rejects an undeclared through junction at construction', () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: REPOSITORY_TABLES })
 		expect(() =>
 			createRelationManager<typeof REPOSITORY_TABLES>({
 				storage: db,
@@ -192,7 +192,7 @@ describe('RelationManager — repository() accessor', () => {
 		expect((await accounts.table.get('acc1'))?.name).toBe('Acme')
 	})
 	it('vends a repository even for a declared table with no relations', async () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: LOG_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: LOG_TABLES })
 		await db.table('logs').set({ id: 'l1', msg: 'hi' })
 		const logs = createRelationManager<typeof LOG_TABLES>({ storage: db }).repository('logs')
 		expect(logs.name).toBe('logs')

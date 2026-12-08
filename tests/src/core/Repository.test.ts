@@ -5,7 +5,7 @@ import { integerShape, stringShape } from '@orkestrel/contract'
 import {
 	StorageRecorder,
 	createDatabase,
-	createMemoryDriver,
+	createInMemoryDriver,
 	isDatabaseError,
 } from '@orkestrel/database'
 import { createSQLiteDriver } from '@orkestrel/database/server'
@@ -300,7 +300,7 @@ describe('Repository — through management', () => {
 	// T4
 	it('propagates a failed remove unchanged outside a transaction and emits nothing', async () => {
 		const fault = new Error('delete boundary fault')
-		const { db, accounts } = await setup(new FaultDriver(createMemoryDriver(), 1, fault))
+		const { db, accounts } = await setup(new FaultDriver(createInMemoryDriver(), 1, fault))
 		const events = createRecorders<RepositoryEventMap, 'unlink'>(accounts.emitter, ['unlink'])
 		await expect(accounts.unlink('acc1', 'reps', 'rep1')).rejects.toBe(fault)
 		expect(await db.table('accountReps').get(computeLinkKey('acc1', 'rep1'))).toBeDefined()
@@ -310,7 +310,7 @@ describe('Repository — through management', () => {
 	// T5
 	it('keeps the pair inside a transaction when its remove fails', async () => {
 		const fault = new Error('delete boundary fault')
-		const { db, accounts } = await setup(new FaultDriver(createMemoryDriver(), 1, fault))
+		const { db, accounts } = await setup(new FaultDriver(createInMemoryDriver(), 1, fault))
 		const events = createRecorder<[key: string | number, relation: string]>()
 		await expect(
 			db.transaction(async (storage) => {
@@ -359,7 +359,7 @@ describe('Repository — junction writes', () => {
 	})
 
 	it.each([
-		['MemoryDriver', () => createMemoryDriver()],
+		['InMemoryDriver', () => createInMemoryDriver()],
 		['SQLite', () => createSQLiteDriver({ path: ':memory:' })],
 	])(
 		'leaves one row and one link event for two concurrent links of a pair on %s',
@@ -474,7 +474,7 @@ describe('Repository — junction writes', () => {
 
 	it('refuses a link into a junction whose primary column is not text', async () => {
 		const db = createDatabase({
-			driver: createMemoryDriver(),
+			driver: createInMemoryDriver(),
 			tables: {
 				accounts: { id: stringShape() },
 				reps: { id: stringShape() },
@@ -507,7 +507,7 @@ describe('Repository — storage calls per relationship and nesting level', () =
 		['through then through', { reps: { accounts: true } }, [SCAN, READ, SCAN, READ]],
 	])('issues the same queries for %s whether 1 or 4 parents load', async (_, include, expected) => {
 		for (const parents of [1, 4]) {
-			const recorder = new StorageRecorder(createMemoryDriver())
+			const recorder = new StorageRecorder(createInMemoryDriver())
 			const { accounts, keys } = await createLoadFixture(
 				parents,
 				2,
@@ -528,7 +528,7 @@ describe('Repository — foreign rows', () => {
 			2,
 			1,
 			calls.handler,
-			createMemoryDriver(),
+			createInMemoryDriver(),
 			(table, row) => (table === 'accounts' ? new EntityRow(row) : row),
 		)
 		const refusal = { code: 'INVALID', context: { table: 'accounts' } }
@@ -551,7 +551,7 @@ describe('Repository — foreign rows', () => {
 				2,
 				1,
 				calls.handler,
-				createMemoryDriver(),
+				createInMemoryDriver(),
 				(table, row) => (table === name ? new EntityRow(row) : row),
 			)
 			await expect(accounts.load('acc0', include)).rejects.toMatchObject({
@@ -574,7 +574,7 @@ describe('Repository — foreign rows (absent and listed)', () => {
 			2,
 			1,
 			calls.handler,
-			createMemoryDriver(),
+			createInMemoryDriver(),
 			(table, row) => (table === name ? invokeUnchecked<Row>(undefined, () => null, []) : row),
 		)
 		await expect(accounts.load('acc0', include)).rejects.toMatchObject({
@@ -589,7 +589,7 @@ describe('Repository — foreign rows (absent and listed)', () => {
 			2,
 			1,
 			calls.handler,
-			createMemoryDriver(),
+			createInMemoryDriver(),
 			(table, row) => (table === 'accountReps' ? new EntityRow(row) : row),
 		)
 		await expect(accounts.links('acc0', 'reps')).rejects.toMatchObject({
@@ -607,7 +607,7 @@ describe('Repository — cancellation', () => {
 			2,
 			3,
 			calls.handler,
-			createMemoryDriver(),
+			createInMemoryDriver(),
 			(table, row) => {
 				if (table === 'accountReps') controller.abort('stop before the target read')
 				return row
@@ -724,14 +724,14 @@ describe('Repository — emitter (push observation surface)', () => {
 
 	it('seeds a vended handle with the initial listeners the manager repository option carries', async () => {
 		const load = createRecorder<[name: string, count: number]>()
-		const { accounts } = await setup(createMemoryDriver(), { on: { load: load.handler } })
+		const { accounts } = await setup(createInMemoryDriver(), { on: { load: load.handler } })
 		await accounts.load('acc1', { profile: true })
 		expect(load.calls).toEqual([['profile', 1]])
 	})
 
 	it('routes a throwing listener to the error handler the manager repository option carries', async () => {
 		const failures = createRecorder<[error: unknown, event: string]>()
-		const { accounts } = await setup(createMemoryDriver(), {
+		const { accounts } = await setup(createInMemoryDriver(), {
 			on: { load: throwLoadObserver },
 			error: failures.handler,
 		})

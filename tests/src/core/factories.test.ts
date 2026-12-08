@@ -1,5 +1,5 @@
 import { createRelationManager } from '@src/core'
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_RELATIONS, INTEGRATION_TABLES } from '../../setup.js'
 
@@ -10,7 +10,7 @@ import { INTEGRATION_RELATIONS, INTEGRATION_TABLES } from '../../setup.js'
 
 describe('createRelationManager', () => {
 	it('returns a working manager (typed repository() accessor + a basic eager-load)', async () => {
-		const db = createDatabase({ driver: createMemoryDriver(), tables: INTEGRATION_TABLES })
+		const db = createDatabase({ driver: createInMemoryDriver(), tables: INTEGRATION_TABLES })
 		await db.table('users').set({ id: 'u1', name: 'Ada', age: 36 })
 		await db.table('posts').set([
 			{ id: 'p1', author: 'u1', title: 'First' },

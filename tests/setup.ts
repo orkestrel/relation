@@ -40,7 +40,7 @@ import {
 import {
 	DatabaseError,
 	createDatabase,
-	createMemoryDriver,
+	createInMemoryDriver,
 	isDatabaseError,
 	shapeToColumnStorage,
 } from '@orkestrel/database'
@@ -217,7 +217,7 @@ export function throwLoadObserver(): void {
 
 /** Opens the relation-loading fixture over a real driver. */
 export async function setup(
-	driver: DriverInterface = createMemoryDriver(),
+	driver: DriverInterface = createInMemoryDriver(),
 	repository?: RelationManagerOptions['repository'],
 ) {
 	const db = createDatabase({
@@ -265,7 +265,7 @@ export async function setup(
 /** Opens the manager registry fixture. */
 export async function createManagerFixture() {
 	const db = createDatabase({
-		driver: createMemoryDriver(),
+		driver: createInMemoryDriver(),
 		tables: MANAGER_TABLES,
 	})
 	await db.table('accounts').set({ id: 'acc1', name: 'Acme' })
@@ -296,7 +296,7 @@ export function buildFixtureSchema(): readonly TableSchema[] {
 
 /** Opens a real memory driver over the fixture schema. */
 export async function openFixtureDriver() {
-	const driver = createMemoryDriver()
+	const driver = createInMemoryDriver()
 	await driver.open(buildFixtureSchema())
 	return driver
 }
@@ -321,7 +321,7 @@ export const STORAGE_TABLES = {
 /** Opens custom-primary tables with derived-key junctions for scope settlement proofs. */
 export async function createStorageFixture() {
 	const db = createDatabase({
-		driver: createMemoryDriver(),
+		driver: createInMemoryDriver(),
 		tables: STORAGE_TABLES,
 		primary: { accounts: 'code', reps: 'code' },
 	})
@@ -539,7 +539,7 @@ export async function createLoadFixture(
 	parents: number,
 	related: number,
 	record: TableCallHandler,
-	driver: DriverInterface = createMemoryDriver(),
+	driver: DriverInterface = createInMemoryDriver(),
 	project?: RowProjector,
 ) {
 	const db = createDatabase({ driver, tables: REPOSITORY_TABLES })
@@ -786,7 +786,7 @@ async function observeJunctionCase(
 	pair: (typeof JUNCTION_PAIRS)[number],
 	storageMode: (typeof JUNCTION_STORAGES)[number],
 ): Promise<Readonly<{ outcome: string; code: string; emitted: string }>> {
-	const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
+	const db = createDatabase({ driver: createInMemoryDriver(), tables: REPOSITORY_TABLES })
 	await db.table('classifications').set({ id: 'cls1', label: 'Commercial' })
 	await db.table('accounts').set({ id: 'acc1', name: 'Acme', classificationId: 'cls1' })
 	await db.table('reps').set({ id: 'rep1', name: 'Rae' })
@@ -868,7 +868,7 @@ export async function buildJunctionMatrixCases(): Promise<readonly MatrixCase[]>
 
 /** Creates an isolated live `Repository` context seeded with one account and one rep. */
 export async function createLifecycleContext(): Promise<JunctionLifecycleContext> {
-	const db = createDatabase({ driver: createMemoryDriver(), tables: REPOSITORY_TABLES })
+	const db = createDatabase({ driver: createInMemoryDriver(), tables: REPOSITORY_TABLES })
 	await db.table('classifications').set({ id: 'cls1', label: 'Commercial' })
 	await db.table('accounts').set({ id: 'acc1', name: 'Acme', classificationId: 'cls1' })
 	await db.table('reps').set({ id: 'rep1', name: 'Rae' })

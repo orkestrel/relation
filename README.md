@@ -26,11 +26,11 @@ npm install @orkestrel/relation
 
 ```ts
 import { createRelationManager, belongsTo, hasMany, hasThrough } from '@orkestrel/relation'
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import { stringShape } from '@orkestrel/contract'
 
 const db = createDatabase({
-	driver: createMemoryDriver(),
+	driver: createInMemoryDriver(),
 	tables: {
 		accounts: { id: stringShape(), name: stringShape(), classificationId: stringShape() },
 		contacts: { id: stringShape(), accountId: stringShape(), email: stringShape() },

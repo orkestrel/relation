@@ -17,7 +17,7 @@ import {
 	validateRelationJunction,
 	validateRelationTable,
 } from '@src/core'
-import { createDatabase, createMemoryDriver } from '@orkestrel/database'
+import { createDatabase, createInMemoryDriver } from '@orkestrel/database'
 import { FAULT_TEXT_LIMIT } from '@orkestrel/contract'
 import { captureError, invokeUnchecked, readProperty } from '@orkestrel/test'
 import { describe, expect, it } from 'vitest'
@@ -25,12 +25,12 @@ import { EntityRow, MANAGER_TABLES } from '../../setup.js'
 
 describe('validateRelationTable', () => {
 	it('resolves a declared target without performing a data operation', () => {
-		const storage = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const storage = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		expect(validateRelationTable(storage, 'accounts', 'contacts', 'contacts')).toBeUndefined()
 		expect(storage.status).toBe('idle')
 	})
 	it.each([false, true])('translates a missing table with junction=%s', (junction) => {
-		const storage = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const storage = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		expect(() =>
 			validateRelationTable(storage, 'accounts', 'contacts', 'missing', junction),
 		).toThrow(
@@ -44,7 +44,7 @@ describe('validateRelationTable', () => {
 		)
 	})
 	it('propagates a closed root error without translating its code', async () => {
-		const storage = createDatabase({ driver: createMemoryDriver(), tables: MANAGER_TABLES })
+		const storage = createDatabase({ driver: createInMemoryDriver(), tables: MANAGER_TABLES })
 		await storage.close()
 		expect(() => validateRelationTable(storage, 'accounts', 'contacts', 'contacts')).toThrow(
 			expect.objectContaining({ code: 'CLOSED' }),

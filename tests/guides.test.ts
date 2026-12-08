@@ -47,7 +47,7 @@ await new GuideCommand({
 		isExternalLink,
 		resolveLink,
 	} = await import('@orkestrel/guide')
-	const { createDatabase, createMemoryDriver } = await import('@orkestrel/database')
+	const { createDatabase, createInMemoryDriver } = await import('@orkestrel/database')
 	const { captureError, createRecorder, readProperty, requireValue } =
 		await import('@orkestrel/test')
 	const {
@@ -251,7 +251,7 @@ await new GuideCommand({
 				accounts: { id: stringShape(), name: stringShape() },
 				contacts: { id: stringShape(), accountId: stringShape() },
 			}
-			const database = createDatabase({ driver: createMemoryDriver(), tables: TABLES })
+			const database = createDatabase({ driver: createInMemoryDriver(), tables: TABLES })
 			const count = await database.transaction(async (storage) => {
 				const manager = createRelationManager({
 					storage,
@@ -384,7 +384,7 @@ await new GuideCommand({
 
 		it('lists the tables carrying relations and reports membership', () => {
 			const database = createDatabase({
-				driver: createMemoryDriver(),
+				driver: createInMemoryDriver(),
 				tables: REPOSITORY_TABLES,
 			})
 			const manager = createRelationManager<typeof REPOSITORY_TABLES>({
