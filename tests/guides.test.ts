@@ -170,6 +170,10 @@ await new GuideCommand({
 				expect(report.drift.filter((finding) => finding.spec === entry.spec)).toEqual([])
 			})
 
+			it('documents every behavioral interface with a method table', () => {
+				expect(report.declarations.filter((finding) => finding.spec === entry.spec)).toEqual([])
+			})
+
 			it('documents an example for every Surface function', () => {
 				expect(report.examples.functions.filter((finding) => finding.spec === entry.spec)).toEqual(
 					[],
