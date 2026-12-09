@@ -774,7 +774,7 @@ export function buildResolutionMatrixCases(): readonly MatrixCase[] {
 function throwOnJunctionOp(table: string, method: string): void {
 	if (
 		table === 'accountReps' &&
-		(method === 'add' || method === 'remove' || method === 'records')
+		(method === 'has' || method === 'add' || method === 'remove' || method === 'records')
 	) {
 		throw new DatabaseError('DRIVER', `Injected fault on ${table}.${method}`)
 	}

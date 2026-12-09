@@ -336,7 +336,10 @@ describe('Repository — junction writes', () => {
 		const { db, accounts } = await createLoadFixture(1, 1, calls.handler)
 		const events = createRecorders<RepositoryEventMap, 'link'>(accounts.emitter, ['link'])
 		await accounts.link('acc0', 'reps', 'rep9')
-		expect(calls.calls).toEqual([['accountReps', 'add']])
+		expect(calls.calls).toEqual([
+			['accountReps', 'has'],
+			['accountReps', 'add'],
+		])
 		expect(events.link.calls).toEqual([['acc0', 'reps']])
 		expect(await db.table('accountReps').get(computeLinkKey('acc0', 'rep9'))).toEqual({
 			id: computeLinkKey('acc0', 'rep9'),
@@ -350,10 +353,7 @@ describe('Repository — junction writes', () => {
 		const { db, accounts } = await createLoadFixture(1, 1, calls.handler)
 		const events = createRecorders<RepositoryEventMap, 'link'>(accounts.emitter, ['link'])
 		await accounts.link('acc0', 'reps', 'rep0')
-		expect(calls.calls).toEqual([
-			['accountReps', 'add'],
-			['accountReps', 'has'],
-		])
+		expect(calls.calls).toEqual([['accountReps', 'has']])
 		expect(events.link.count).toBe(0)
 		expect(await db.table('accountReps').count()).toBe(1)
 	})
@@ -373,7 +373,7 @@ describe('Repository — junction writes', () => {
 			])
 			expect(await db.table('accountReps').count()).toBe(1)
 			expect(events.link.calls).toEqual([['acc0', 'reps']])
-			expect(calls.calls.filter(([, method]) => method === 'add')).toHaveLength(2)
+			expect(calls.calls.filter(([, method]) => method === 'add').length).toBeGreaterThanOrEqual(1)
 			await db.close()
 		},
 	)
@@ -398,16 +398,16 @@ describe('Repository — junction writes', () => {
 		expect(await db.table('accountReps').count()).toBe(1)
 	})
 
-	it('keeps a held pair and emits nothing when the signal aborts between the add and the has', async () => {
+	it('keeps a held pair and emits nothing when the signal aborts during the has pre-check', async () => {
 		const controller = new AbortController()
 		const calls: string[] = []
 		const { db, accounts } = await createLoadFixture(1, 1, (table, method) => {
 			calls.push(method)
-			if (table === 'accountReps' && method === 'has') controller.abort('stop between steps')
+			if (table === 'accountReps' && method === 'has') controller.abort('stop after pre-check')
 		})
 		const events = createRecorders<RepositoryEventMap, 'link'>(accounts.emitter, ['link'])
 		await accounts.link('acc0', 'reps', 'rep0', { signal: controller.signal })
-		expect(calls).toEqual(['add', 'has'])
+		expect(calls).toEqual(['has'])
 		expect(events.link.count).toBe(0)
 		expect(await db.table('accountReps').count()).toBe(1)
 	})
@@ -444,6 +444,28 @@ describe('Repository — junction writes', () => {
 		).rejects.toBe(fault)
 		expect(events.calls).toEqual([['a1', 'reps']])
 		expect(await db.table('junction').records()).toEqual(original)
+	})
+
+	it('keeps a transaction intact when linking an already-linked pair twice before subsequent writes', async () => {
+		const db = await createStorageFixture()
+		const events = createRecorder<[key: string | number, relation: string]>()
+		await db.transaction(async (storage) => {
+			const accounts = createRelationManager({
+				storage,
+				relations: STORAGE_RELATIONS,
+				repository: { on: { link: events.handler } },
+			}).repository('accounts')
+			await accounts.link('a1', 'reps', 'r2')
+			await accounts.link('a1', 'reps', 'r2')
+			await accounts.link('a1', 'reps', 'r1')
+			await storage.table('reps').update('r1', { name: 'Rae Updated' })
+		})
+		expect(events.calls).toEqual([['a1', 'reps']])
+		expect(await db.table('reps').get('r1')).toEqual({
+			code: 'r1',
+			name: 'Rae Updated',
+		})
+		expect(await db.table('junction').records()).toHaveLength(3)
 	})
 
 	it('refuses a root link while a transaction is active rather than reading it as linked', async () => {

@@ -215,6 +215,8 @@ export class Repository<T = Row> implements RepositoryInterface<T> {
 		const resolved = this.#through(relation)
 		const junction = this.#storage.table(resolved.through)
 		const id = computeLinkKey(key, target)
+		if (await junction.has(id)) return
+		checkAbort(options?.signal)
 		const outcome = await settle(() =>
 			junction.add(
 				{ [junction.primary]: id, [resolved.source]: key, [resolved.target]: target },
