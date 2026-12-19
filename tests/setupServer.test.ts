@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import {
 	checkBrandedErrorsAcrossCopies,
 	MATRICES_DIRECTORY,
+	TLA_CASES,
+	TLA_FIXTURES_DIRECTORY,
 	WORKSPACE_ROOT,
 } from './setupServer.js'
 
@@ -12,6 +14,9 @@ describe('server setup helpers', () => {
 	it('resolves the workspace root and tracked matrices directory', () => {
 		expect(existsSync(join(WORKSPACE_ROOT, 'package.json'))).toBe(true)
 		expect(existsSync(MATRICES_DIRECTORY)).toBe(true)
+		expect(existsSync(TLA_FIXTURES_DIRECTORY)).toBe(true)
+		expect(TLA_CASES).toHaveLength(2)
+		expect(TLA_CASES.every((entry) => entry.controls.length > 0)).toBe(true)
 	})
 
 	it('passes branded error checks across ESM, CJS, and duplicated installed copies', () => {
