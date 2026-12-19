@@ -658,6 +658,35 @@ describe('Repository — cancellation', () => {
 		).rejects.toSatisfy((error: unknown) => isDatabaseError(error) && error.code === 'ABORTED')
 		expect(events.load.count).toBe(1)
 	})
+
+	it('rejects ABORTED when the signal aborts during a missing single-key base read', async () => {
+		const calls = createRecorder<[table: string, method: string]>()
+		const controller = new AbortController()
+		const { accounts } = await createLoadFixture(1, 1, (table, method) => {
+			calls.handler(table, method)
+			if (table === 'accounts' && method === 'get') controller.abort('abort during miss')
+		})
+		await expect(
+			accounts.load('missing', { contacts: true }, { signal: controller.signal }),
+		).rejects.toSatisfy((error: unknown) => isDatabaseError(error) && error.code === 'ABORTED')
+		expect(calls.calls).toEqual([['accounts', 'get']])
+	})
+
+	it('rejects ABORTED without emitting load when the signal aborts during a belongs relation read', async () => {
+		const calls = createRecorder<[table: string, method: string]>()
+		const controller = new AbortController()
+		const { accounts } = await createLoadFixture(1, 1, (table, method) => {
+			calls.handler(table, method)
+			if (table === 'classifications' && method === 'get') {
+				controller.abort('abort during belongs read')
+			}
+		})
+		const events = createRecorders<RepositoryEventMap, 'load'>(accounts.emitter, ['load'])
+		await expect(
+			accounts.load('acc0', { classification: true }, { signal: controller.signal }),
+		).rejects.toSatisfy((error: unknown) => isDatabaseError(error) && error.code === 'ABORTED')
+		expect(events.load.count).toBe(0)
+	})
 })
 
 // ── Emitter — the PUSH observation surface ───────────────────────────────────

@@ -174,6 +174,7 @@ export class Repository<T = Row> implements RepositoryInterface<T> {
 			)
 		}
 		const found = await this.#table.get(keys)
+		checkAbort(options?.signal)
 		if (found === undefined) return undefined
 		const base = readRow(this.#table.name, found)
 		const [props] = await this.#populate(
@@ -301,6 +302,7 @@ export class Repository<T = Row> implements RepositoryInterface<T> {
 			const resolved = resolvedMap.get(name)
 			if (resolved === undefined) continue
 			const values = await this.#load(records, resolved, sub, primary, options)
+			checkAbort(options?.signal)
 			values.forEach((value, index) => {
 				const target = props[index]
 				if (target !== undefined) target[resolved.name] = value
